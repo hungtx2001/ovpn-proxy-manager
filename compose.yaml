@@ -1,0 +1,36 @@
+services:
+  manager:
+    build: ./manager
+    image: ovpn-proxy-manager-manager:local
+    restart: unless-stopped
+    # Host networking keeps the dashboard bound to 127.0.0.1 on the host.
+    network_mode: host
+    environment:
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      # Set MANAGER_HOST=0.0.0.0 in .env to expose the dashboard directly.
+      MANAGER_HOST: ${MANAGER_HOST:-127.0.0.1}
+      MANAGER_PORT: ${MANAGER_PORT:-18080}
+      DATA_DIR: /data/profiles
+      # Host-side path of ./data/profiles (NOT ./data): the manager bind-mounts
+      # <HOST_DATA_DIR>/<id>.ovpn into each tunnel container.
+      HOST_DATA_DIR: ${HOST_DATA_DIR:?set HOST_DATA_DIR in .env to the absolute host path of ./data/profiles}
+      PORT_MIN: ${PORT_MIN:-38000}
+      PORT_MAX: ${PORT_MAX:-38099}
+      TUNNEL_IMAGE: ovpn-proxy-manager-tunnel:local
+      DOCKER_SOCKET: /var/run/docker.sock
+      # Comma-separated IPv4 CIDRs allowed to reach LAN-published proxy ports.
+      # Empty disables LAN publishing in the manager (default deny).
+      LAN_ALLOWED_CIDRS: ${LAN_ALLOWED_CIDRS:-}
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
+    volumes:
+      - ./data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  # Image template for tunnel containers created by the manager. Built with
+  # `docker compose --profile build-only build`; never started by compose.
+  tunnel-image:
+    build: ./tunnel
+    image: ovpn-proxy-manager-tunnel:local
+    profiles: ["build-only"]
+    entrypoint: ["/bin/true"]
